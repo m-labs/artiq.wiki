@@ -26,28 +26,42 @@ assert t + seconds_to_mu(100*(3*us + 250*ns)) == now_mu()
 my_pulse.free()
 ```
 
-## Design notes
+## Features
 
-* An event in a DMA sequence should be serialized as `[length, channel_number, timestamp, data]`. A DMA sequence is a concatenation of events.
 * DMA sequences persist across kernels/experiments. Otherwise the traffic and CPU time for recording would reduce the benefit.
 * There are two use cases: generating the RTIO event sequences at compile time or at runtime. Runtime seems more powerful and generic, especially if sequences persist.
-* There should be multiple (4?) DMA engines. Otherwise only one DMA sequence can be replayed at any given time. With multiple engines DMA sequences can be "composed" and would interleave automatically.
-* It might be good to support DMA sequences triggering replay of other DMA sequences (separate/same engine(s)?).
+* `DMA().play()` should not be blocking.
+* There should be a `DMA().wait()` method to wait for DMA completion.
+* Re-recording an in-use output DMA sequence is forbidden.
+* DMA should be able to saturate a few FIFOs and the PHYs. That is one event per two coarse RTIO cycle for a few channels in parallel: 62.5 MHz for a few channels. With 128 bit event data at 62.5 MHz 64 Gbit/s DRAM bandwidth could be sufficient to saturate 8 channels.
+* Large DMA sequences are mostly stalled by FIFO depth and won't be limited by DMA. In other cases they will compete for memory bandwidth and slow down the CPU.
+
+
+## Format
+
+* An event in a DMA sequence should be serialized as `[length, channel_number, timestamp, data]`. A DMA sequence is a concatenation of events.
 * Timestamps in a DMA sequence are relative to the beginning of the sequence, but purely additive: no scaling of timestamps.
 * Timestamp encoding should be the same as for DRTIO. If DRTIO supports compressed timestamps (relative timestamps of reduced width) DMA should support the same.
 * The first timestamp is whatever delay the first event has w.r.t. to the logical start of the sequence.
-* RTIO events in DMA are variable length.
+* RTIO events in DMA are variable length with up to 512 bit data.
+* DMA sequences can be stored sequentially in DRAM. Old sequences are marked as unused explicitly by the experiment (`DMA().free()`). When the pointer the free DMA memory (wrapping) reaches an in-use DMA sequences, that's an OutOfMemory exception. Leaking DMA sequences is the user's fault.
+
+
+## Multiple engines
+
+* There should be multiple (4?) DMA engines. Otherwise only one DMA sequence can be replayed at any given time. 
+* With multiple engines DMA sequences can be "composed" and would interleave automatically through arbitration at the RTIO interface.
+* It might be good to support DMA sequences triggering replay of other DMA sequences (separate/same engine(s)?).
+
+
+## Arbitration
+
 * There needs to be arbitration between the kernel accessing RTIO channels and the DMA engine doing the same.
 * That arbiter should be round-robin.
 * The arbitration does not need to be granular. The claim can be on the "entire" RTIO API.
 * The memory arbiter is round-robin. There will be a slow-down due to sharing of the bandwidth and DRAM dynamics but no (inherent) starvation. The slow-down seems irrelevant since the DRAM can easily outpace the CPU.
-* `DMA().play()` should not be blocking. Otherwise, interlocking access seems problematic.
-* There should be a `DMA().wait()` method to wait for DMA completion.
-* DMA should be able to saturate a few FIFOs and the PHYs. That is one event per coarse RTIO cycle for a few channels in parallel: 125 MHz for a few channels. With 128 bit event data at 125 MHz 64 Gbit/s DRAM bandwidth could be sufficient to saturate 4 channels.
-* Large DMA sequences are mostly stalled by FIFO depth and won't be limited by DMA. In other cases they will compete for memory bandwidth and slow down the CPU.
-* This design will also need to foresee distributed DMA. And then concurrency becomes yet a bit trickier. The arbitration would be at the remote end and would need to handle the FIFO status traffic and "FIFO full" events.
-* DMA sequences can be stored sequentially in DRAM. Old sequences are marked as unused explicitly by the experiment (`DMA().free()`). When the pointer the free DMA memory (wrapping) reaches an in-use DMA sequences, that's an OutOfMemory exception. Leaking DMA sequences is the user's fault.
-* Re-recording an in-use output DMA sequence is forbidden.
+* If multiple engines or the kernel and a DMA engine, or DDMA and DRTIO upstream access the same channel, they risk generating out-of-sequence events.
+* This design will also need to foresee distributed DMA. Then concurrency becomes yet a bit trickier. The arbitration would be at the remote end and would need to handle the FIFO status traffic and "FIFO full" events.
 
 ## DMA for input events
 
@@ -59,11 +73,11 @@ my_pulse.free()
 
 ## Distributed DMA (DDMA)
 
-* DMA data should be distributed: the DRTIO links are about an order of magnitude slower than local fabric and DRAM bandwidth.
+* DMA data should be distributed: the DRTIO links are slower than local fabric and DRAM bandwidth.
 * The (DRTIO) gateware should determine where to intercept DRTIO events in DMA record mode and which DMA sequence to record into.
-* The gateware should trigger (broadcast) the execution of a DMA segment.
-* output DDMA for remote channels should be supported (i.e. the DMA engine on Metlino and the channel on Kasli).
-* input DDMA for remote channels should not be supported. The polling traffic would kill the advantage.
+* The gateware should trigger (broadcast) the execution of a DMA sequence.
+* Output DDMA for remote channels should be supported (i.e. the DMA engine on Metlino and the channel on Kasli).
+* Input DDMA for remote channels should not be supported. The polling traffic would kill the advantage.
 
 ## TODO
 
