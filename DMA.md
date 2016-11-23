@@ -3,26 +3,28 @@
 ## API sketch
 
 ```python
+# obtain a handle to a named DMA sequence
 my_burst = DMA("my_burst")
+# record events into it
 with my_burst:
     delay(10*ns)
     ttl0.pulse(20*ns)
     for i in range(100):
         dds2.pulse(300*MHz + i*1*MHz, 220*ns)
 # timeline is unaltered and rewound to before the `with`
-```
 
-... new experiment, new kernel
+# potentially in a new experiment, new kernel:
 
-```python
+# retrieve a reference to a previously recorded DMA sequence
 my_pulse = DMA("my_burst")
 t = now_mu()
 for i in range(100)
     ttl2.pulse(3*us)
+    # trigger one playback of the sequence
     my_pulse.play()
-    my_pulse.wait()
     # timeline advanced by length of my_pulse
 assert t + seconds_to_mu(100*(3*us + 250*ns)) == now_mu()
+
 my_pulse.free()
 ```
 
