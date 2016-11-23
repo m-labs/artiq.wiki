@@ -20,11 +20,15 @@ my_pulse = DMA("my_burst")
 t = now_mu()
 for i in range(100)
     ttl2.pulse(3*us)
-    # trigger one playback of the sequence
+    # trigger one playback of the sequence on one engine
     my_pulse.play()
     # timeline advanced by length of my_pulse
 assert t + seconds_to_mu(100*(3*us + 250*ns)) == now_mu()
 
+# wait until the DMA engine has finished
+my_pulse.wait()
+
+# release the DMA sequence
 my_pulse.free()
 ```
 
@@ -84,3 +88,4 @@ my_pulse.free()
 ## TODO
 
 * Input DMA API
+* Interaction with the analyzer (record only `play()` or do full distributed recording)
