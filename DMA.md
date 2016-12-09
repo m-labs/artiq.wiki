@@ -1,4 +1,4 @@
-# ARTIQ Direct Memory Access (DMA)
+# ARTIQ Direct Memory Access (DMA) [#553](../issues/553)
 
 DRTIO is a time and data transfer system that allows ARTIQ RTIO channels to be distributed among several satellite devices synchronized and controlled by a central master device.
 
