@@ -87,3 +87,4 @@ my_pulse.free()
 * non-blocking DMA
 * distributed DMA
 * multiple engines
+* complex arbitration (multiple DMA engines, incoming DRTIO, and CPU accessing simultaneously)
